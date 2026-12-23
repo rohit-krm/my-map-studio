@@ -105,7 +105,8 @@
       coveredKm = 0,
       totalKm = 1,
       progressFrac = 0,
-      clockText = ''
+      clockText = '',
+      activeZone = ''
     } = telemetry;
 
     const unit = Math.min(w, h) / 420;
@@ -134,7 +135,8 @@
     const minContentW = wSpeed + wUnit + gap + wDist;
     const boxW = Math.min(w - margin * 2, Math.max(178 * unit, minContentW + padX * 2));
     const showClock = state.showClock && clockText;
-    const boxH = showClock ? 58 * unit : 44 * unit;
+    const showZone = Boolean(state.regionEnabled && activeZone);
+    const boxH = (showClock ? 58 : 44) * unit + (showZone ? 16 * unit : 0);
 
     const x = w - boxW - margin;
     const y = state.headlineEnabled && w < h ? margin + 62 * unit : margin;
@@ -169,6 +171,13 @@
       c.textAlign = 'left';
       c.fillText(`🕒 ${clockText}`, x + padX, y + 36 * unit);
       barY = y + 44 * unit;
+    }
+    if (showZone) {
+      c.font = `700 ${9.5 * unit}px "Noto Sans Devanagari", "Inter", sans-serif`;
+      c.fillStyle = '#7dd3fc';
+      c.textAlign = 'left';
+      c.fillText(`📍 ${activeZone}`, x + padX, barY + 2 * unit, boxW - padX * 2);
+      barY += 15 * unit;
     }
 
     const trackX = x + padX;

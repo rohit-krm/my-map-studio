@@ -40,6 +40,9 @@
     startTimeInput: $('start-time-input'),
     toggleEndCard: $('toggle-end-card'),
     toggleSafeZones: $('toggle-safe-zones'),
+    toggleRegionLayer: $('toggle-region-layer'),
+    inputRegionGeojson: $('input-region-geojson'),
+    regionFileStatus: $('region-file-status'),
     setupWmText: $('setup-wm-text'),
     setupPathColor: $('setup-path-color'),
     setupStreetColor: $('setup-street-color'),
@@ -118,6 +121,7 @@
     setSegActive('#car-model-selector', 'car', state.carModel);
     setSegActive('#camera-mode-selector', 'cam', state.cameraMode);
     setSegActive('#place-style-selector', 'pstyle', state.placeStyle);
+    setSegActive('#stop-board-selector', 'board', state.stopBoardStyle || 'highway_green');
     setSegActive('#export-fps-selector', 'fps', state.exportFps);
     setSegActive('#stop-behavior-selector', 'behavior', state.stopBehavior);
 
@@ -142,6 +146,7 @@
     els.startTimeInput.value = state.startTime || '09:00';
     els.toggleEndCard.checked = !!state.showEndCard;
     els.toggleSafeZones.checked = !!state.showSafeZones;
+    if (els.toggleRegionLayer) els.toggleRegionLayer.checked = !!state.regionEnabled;
     els.setupWmText.value = state.watermarkText || '';
     els.setupPathColor.value = state.pathColor || '#22c55e';
     els.setupStreetColor.value = state.streetAvailColor || '#f97316';
@@ -165,6 +170,7 @@
   bindSeg('#car-model-selector', 'car', 'carModel');
   bindSeg('#camera-mode-selector', 'cam', 'cameraMode');
   bindSeg('#place-style-selector', 'pstyle', 'placeStyle');
+  bindSeg('#stop-board-selector', 'board', 'stopBoardStyle');
   bindSeg('#export-fps-selector', 'fps', 'exportFps', (v) => Number(v));
   bindSeg('#stop-behavior-selector', 'behavior', 'stopBehavior');
 
@@ -264,6 +270,45 @@
   els.setupWmText.addEventListener('input', () => { state.watermarkText = els.setupWmText.value; window.MSState.saveState(state); });
   els.setupPathColor.addEventListener('input', () => { state.pathColor = els.setupPathColor.value; window.MSState.saveState(state); });
   els.setupStreetColor.addEventListener('input', () => { state.streetAvailColor = els.setupStreetColor.value; window.MSState.saveState(state); });
+
+
+  // Separate optional India.json / GeoJSON Region Layer handlers
+  if (els.toggleRegionLayer) {
+    els.toggleRegionLayer.addEventListener('change', () => {
+      state.regionEnabled = els.toggleRegionLayer.checked;
+      window.MSState.saveState(state);
+      window.MapEngine.updateConfig(state, false);
+    });
+  }
+  if (els.inputRegionGeojson) {
+    els.inputRegionGeojson.addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const obj = JSON.parse(reader.result);
+          const info = window.RegionOverlay.parseAndStore(obj, file.name);
+          if (!info) {
+            toast('इस फाइल में Polygon/MultiPolygon क्षेत्र नहीं मिले');
+            return;
+          }
+          state.regionEnabled = true;
+          state.regionFileName = info.fileName;
+          if (els.toggleRegionLayer) els.toggleRegionLayer.checked = true;
+          if (els.regionFileStatus) {
+            els.regionFileStatus.textContent = `✓ ${info.fileName} लोड हो गई (${info.count} क्षेत्र • फील्ड: ${info.nameKey})`;
+          }
+          window.MSState.saveState(state);
+          toast(`✓ ${info.zones.length} क्षेत्र लोड हो गए!`);
+        } catch {
+          toast('GeoJSON / India.json फाइल पढ़ी नहीं जा सकी');
+        }
+      };
+      reader.readAsText(file);
+      e.target.value = '';
+    });
+  }
 
   // Save / Load Project JSON
   els.btnSaveJson.addEventListener('click', () => {

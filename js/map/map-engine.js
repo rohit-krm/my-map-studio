@@ -81,7 +81,7 @@
             type: 'raster',
             tiles: cfg.tiles,
             tileSize: cfg.tileSize || 256,
-            maxzoom: cfg.maxzoom || 19,
+            maxzoom: cfg.maxzoom || 17,
             attribution: cfg.attribution
           }
         },
@@ -365,6 +365,7 @@
     map.on('load', () => {
       map.resize();
       addRouteLayers();
+      if (window.RegionOverlay) window.RegionOverlay.applyToMap(map, state.regionEnabled, state.regionOpacity || 0.24);
       resizeOverlay();
       isPlaying = true;
       document.getElementById('btn-play-pause').textContent = '❚❚';
@@ -656,12 +657,17 @@
     const curMin = startMin + travelFrac * (Number(state.tripDurationMin) || 0);
     const clockText = window.GeoUtils.formatClockMinutes(curMin);
 
+    const activeZone = (state.regionEnabled && window.RegionOverlay)
+      ? window.RegionOverlay.detectZoneAt(sample.lng, sample.lat)
+      : '';
+
     lastTelemetry = {
       speedKmh,
       coveredKm,
       totalKm: routeTable.totalKm,
       progressFrac: travelFrac,
       clockText,
+      activeZone,
       usedStreetView: usedStreetViewInRun,
       endCardAlpha,
       mediaPayload
@@ -709,7 +715,7 @@
       const sp = map.project(st.coord);
       if (sp.x < 10 || sp.x > w - 10 || sp.y < topSafeY - 8 || sp.y > botSafeY + 8) return;
 
-      drawStopBadge(ctx, sp.x, sp.y, st.name, st.side, passed, idx === highlightedStopIdx, w, occupied, topSafeY, botSafeY);
+      drawStopBadge(ctx, sp.x, sp.y, st.name, st.side, passed, idx === highlightedStopIdx, Math.abs(st.km - (routeTable.totalKm * travelFrac)), w, occupied, topSafeY, botSafeY);
     });
 
     // 3. Draw Convoy (1-5 cars cleanly spaced behind lead car on exact curved road!)
@@ -830,61 +836,81 @@
     c.restore();
   }
 
-  function drawStopBadge(c, x, y, name, side, passed, isPop, w, occupied, topSafe, botSafe) {
+  function drawStopBadge(c, x, y, name, side, passed, isPop, distKm, w, occupied, topSafe, botSafe) {
+    const boardStyle = state.stopBoardStyle || 'highway_green';
+    // Perspective scaling: far from car -> small (0.70x), close -> large (1.18x)!
+    const proximity = window.GeoUtils.clamp(1 - distKm / Math.max(1.2, (routeTable?.totalKm || 10) * 0.16), 0, 1);
+    const pScale = 0.72 + proximity * 0.44 + (isPop ? 0.08 : 0);
+
     c.save();
-    const flagX = x + side * 7;
-    const flagY = y - 14;
-    c.strokeStyle = '#ffffff';
-    c.lineWidth = 1.8;
-    c.beginPath();
-    c.moveTo(flagX, y + 2);
-    c.lineTo(flagX, flagY);
-    c.stroke();
-    c.fillStyle = passed || isPop ? '#22c55e' : '#f59e0b';
-    c.beginPath();
-    c.moveTo(flagX, flagY);
-    c.lineTo(flagX + side * 10, flagY + 4);
-    c.lineTo(flagX, flagY + 8);
-    c.closePath();
-    c.fill();
-
-    const fs = isPop ? 13 : 12;
+    const poleH = 20 * pScale;
+    const fs = Math.round((isPop ? 13 : 11.5) * pScale);
     c.font = `800 ${fs}px "Noto Sans Devanagari", "Inter", sans-serif`;
-    const txt = `${passed || isPop ? '✓ ' : ''}${name}`;
-    const bw = Math.min(w - 24, c.measureText(txt).width + 18);
-    const bh = isPop ? 25 : 22;
-    let bx = window.GeoUtils.clamp(flagX + side * (bw * 0.35) - bw / 2, 12, w - bw - 12);
-    let by = window.GeoUtils.clamp(flagY - bh - 4, topSafe + 2, botSafe - bh - 2);
+    const txt = `${passed && boardStyle === 'pill' ? '✓ ' : ''}${name}`;
+    const bw = Math.min(w - 28, (c.measureText(txt).width + 20 * pScale));
+    const bh = Math.round((boardStyle === 'pill' ? 23 : 26) * pScale);
 
-    // Collision avoidance: shift vertically up/down once if touching existing badge
+    let bx = window.GeoUtils.clamp(x - bw / 2, 12, w - bw - 12);
+    let by = window.GeoUtils.clamp(y - poleH - bh, topSafe + 2, botSafe - bh - 2);
+
     let rect = { x: bx, y: by, w: bw, h: bh };
     if (occupied.some((r) => window.HudRenderer.rectsOverlap(r, rect, 3))) {
       const altY = by + bh + 6;
-      if (altY + bh < botSafe) {
-        rect = { x: bx, y: altY, w: bw, h: bh };
-      } else {
-        c.restore();
-        return; // skip crowded label instead of messy overlap!
-      }
+      if (altY + bh < botSafe) rect = { x: bx, y: altY, w: bw, h: bh };
+      else { c.restore(); return; }
     }
     occupied.push(rect);
 
-    if (isPop) {
-      c.shadowColor = 'rgba(34, 197, 94, 0.85)';
-      c.shadowBlur = 10;
-    }
-    window.GeoUtils.roundRect(c, rect.x, rect.y, rect.w, rect.h, 7);
-    c.fillStyle = isPop ? 'rgba(5, 150, 105, 0.96)' : passed ? 'rgba(6, 78, 59, 0.92)' : 'rgba(15, 23, 42, 0.90)';
-    c.fill();
-    c.shadowBlur = 0;
-    c.lineWidth = isPop ? 1.6 : 1.1;
-    c.strokeStyle = isPop ? '#ffffff' : passed ? '#22c55e' : 'rgba(255,255,255,0.28)';
-    c.stroke();
+    if (boardStyle === 'highway_green' || boardStyle === 'station_yellow') {
+      // Ground-planted signboard poles!
+      const poleLX = rect.x + rect.w * 0.22;
+      const poleRX = rect.x + rect.w * 0.78;
+      c.strokeStyle = '#cbd5e1';
+      c.lineWidth = Math.max(1.6, 2.2 * pScale);
+      c.beginPath();
+      c.moveTo(poleLX, rect.y + rect.h);
+      c.lineTo(poleLX, Math.min(botSafe, rect.y + rect.h + poleH * 0.85));
+      c.moveTo(poleRX, rect.y + rect.h);
+      c.lineTo(poleRX, Math.min(botSafe, rect.y + rect.h + poleH * 0.85));
+      c.stroke();
 
-    c.fillStyle = isPop ? '#ffffff' : passed ? '#bbf7d0' : '#f8fafc';
-    c.textAlign = 'center';
-    c.textBaseline = 'middle';
-    c.fillText(txt, rect.x + rect.w / 2, rect.y + rect.h / 2 + 0.5, rect.w - 10);
+      c.shadowColor = 'rgba(0,0,0,0.45)';
+      c.shadowBlur = 8;
+      window.GeoUtils.roundRect(c, rect.x, rect.y, rect.w, rect.h, 5 * pScale);
+      if (boardStyle === 'highway_green') {
+        c.fillStyle = passed || isPop ? '#15803d' : '#166534';
+        c.fill();
+        c.shadowBlur = 0;
+        c.lineWidth = Math.max(1.4, 2 * pScale);
+        c.strokeStyle = '#f8fafc';
+        c.stroke();
+        c.fillStyle = '#ffffff';
+      } else {
+        // Railway Station Yellow Signboard
+        c.fillStyle = '#facc15';
+        c.fill();
+        c.shadowBlur = 0;
+        c.lineWidth = Math.max(1.6, 2.2 * pScale);
+        c.strokeStyle = '#111827';
+        c.stroke();
+        c.fillStyle = '#090d16';
+      }
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      c.fillText(txt, rect.x + rect.w / 2, rect.y + rect.h / 2 + 0.5, rect.w - 10);
+    } else {
+      // Classic rounded pill badge
+      window.GeoUtils.roundRect(c, rect.x, rect.y, rect.w, rect.h, 7);
+      c.fillStyle = isPop ? 'rgba(5, 150, 105, 0.96)' : passed ? 'rgba(6, 78, 59, 0.92)' : 'rgba(15, 23, 42, 0.90)';
+      c.fill();
+      c.lineWidth = isPop ? 1.6 : 1.1;
+      c.strokeStyle = isPop ? '#ffffff' : passed ? '#22c55e' : 'rgba(255,255,255,0.28)';
+      c.stroke();
+      c.fillStyle = isPop ? '#ffffff' : passed ? '#bbf7d0' : '#f8fafc';
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      c.fillText(txt, rect.x + rect.w / 2, rect.y + rect.h / 2 + 0.5, rect.w - 10);
+    }
     c.restore();
   }
 
@@ -909,19 +935,27 @@
     await window.MediaPlayer.preloadSegmentPhotos(state.segments);
     window.MediaPlayer.preloadStopMedia(state.stops);
 
+    // EXACT 1:1 EXPORT SYNC: Set container to exact logical size, match MapLibre DPR & overlay transform
+    const cssW = Math.round(outW / dprScale);
+    const cssH = Math.round(outH / dprScale);
     const frame = document.getElementById('video-frame-container');
+    const mapCont = document.getElementById('map-container');
     if (frame) {
-      frame.style.width = `${Math.round(outW / dprScale)}px`;
-      frame.style.height = `${Math.round(outH / dprScale)}px`;
+      frame.style.width = `${cssW}px`;
+      frame.style.height = `${cssH}px`;
       frame.style.maxWidth = 'none';
       frame.style.maxHeight = 'none';
+    }
+    if (mapCont) {
+      mapCont.style.width = `${cssW}px`;
+      mapCont.style.height = `${cssH}px`;
     }
     if (map) {
       map.setPixelRatio(dprScale);
       map.resize();
     }
-    overlayCanvas.width = outW;
-    overlayCanvas.height = outH;
+    overlayCanvas.width = Math.round(cssW * dprScale);
+    overlayCanvas.height = Math.round(cssH * dprScale);
     ctx.setTransform(dprScale, 0, 0, dprScale, 0, 0);
 
     renderFrame(0);
@@ -940,11 +974,16 @@
   function finishDeterministicExport() {
     isExportMode = false;
     const frame = document.getElementById('video-frame-container');
+    const mapCont = document.getElementById('map-container');
     if (frame) {
       frame.style.width = '';
       frame.style.height = '';
       frame.style.maxWidth = '';
       frame.style.maxHeight = '';
+    }
+    if (mapCont) {
+      mapCont.style.width = '';
+      mapCont.style.height = '';
     }
     if (map) {
       map.setPixelRatio(window.devicePixelRatio || 1);
@@ -1000,6 +1039,7 @@
       const stObj = await buildMapStyle(state.mapTheme, state.labelLang);
       map.once('style.load', () => {
         addRouteLayers();
+      if (window.RegionOverlay) window.RegionOverlay.applyToMap(map, state.regionEnabled, state.regionOpacity || 0.24);
         renderFrame(progress);
       });
       map.setStyle(stObj);
@@ -1011,6 +1051,7 @@
     if (map.getLayer('ms-covered-glow') && state.routeType !== 'arc') {
       map.setPaintProperty('ms-covered-glow', 'line-color', state.pathColor);
     }
+    if (window.RegionOverlay) window.RegionOverlay.applyToMap(map, state.regionEnabled, state.regionOpacity || 0.24);
     renderFrame(progress);
   }
 

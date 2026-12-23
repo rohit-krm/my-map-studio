@@ -12,9 +12,9 @@
 
   function getDimensions(ratio) {
     // Divisible by 16 for universal H.264 encoder compatibility
-    if (ratio === '16:9') return { width: 1920, height: 1088, dprScale: 1.8 };
-    if (ratio === '1:1') return { width: 1088, height: 1088, dprScale: 1.7 };
-    return { width: 1088, height: 1920, dprScale: 1.8 };
+    if (ratio === '16:9') return { width: 1920, height: 1088, dprScale: 2 };
+    if (ratio === '1:1') return { width: 1088, height: 1088, dprScale: 2 };
+    return { width: 1088, height: 1920, dprScale: 2 };
   }
 
   async function waitTilesFast(map, maxWaitMs = 95) {
@@ -84,7 +84,7 @@
 
     // Step 1: Pre-warm map tiles politely so export doesn't stall mid-video
     try {
-      await window.TilePrefetcher.prefetchForRoute(map, routeTable, appState.routeZoom, appState.mapTheme, (pct) => {
+      await window.TilePrefetcher.prefetchForRoute(map, routeTable, Math.min(16, appState.routeZoom), appState.mapTheme, (pct) => {
         recPct.textContent = `${pct}%`;
       });
     } catch {}
@@ -161,7 +161,7 @@
 
     while (idx < maxFrames && !failed) {
       const step = await window.MapEngine.stepDeterministicFrame(dt);
-      await waitTilesFast(map, 90);
+      await waitTilesFast(map, 140);
       renderComposite(compCtx, mapCanvas, overlayCanvas, width, height, isNight);
 
       while (encoder.encodeQueueSize > 6 && !failed) {
@@ -218,7 +218,7 @@
     const maxFrames = fps * 120;
     while (idx < maxFrames) {
       const step = await window.MapEngine.stepDeterministicFrame(dt);
-      await waitTilesFast(map, 90);
+      await waitTilesFast(map, 140);
       renderComposite(compCtx, mapCanvas, overlayCanvas, width, height, isNight);
       recPct.textContent = `${Math.min(100, Math.round(step.progress * 100))}%`;
       idx++;

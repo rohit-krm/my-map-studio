@@ -23,7 +23,7 @@
     // [{ id, startKm, endKm, available: 'streetview'|'custom', mode: 'streetview'|'map'|'orbit'|'clip', photos: [], clipUrl: null, clipType: null, clipName: '' }]
     segments: [],
     // Map & visual theme
-    mapTheme: 'bright',        // 'bright' | 'liberty' | 'positron' | 'dark' | 'satellite_test'
+    mapTheme: 'satellite_test',        // 'bright' | 'liberty' | 'positron' | 'dark' | 'satellite_test'
     labelLang: 'hi',           // 'hi' | 'en' | 'local'
     ratio: '9:16',             // '9:16' | '16:9' | '1:1'
     cameraMode: 'follow',      // 'north' | 'follow'
@@ -45,7 +45,8 @@
     // Stops & Labels
     stopBehavior: 'slow',      // 'slow' | 'halt'
     haltSeconds: 1.5,
-    placeStyle: 'while_passing', // 'always' | 'when_passed' | 'while_passing'
+    placeStyle: 'while_passing',
+    stopBoardStyle: 'highway_green', // 'highway_green' | 'station_yellow' | 'pill' // 'always' | 'when_passed' | 'while_passing'
     // Path colors
     pathColor: '#22c55e',
     roadColor: '#0f172a',
@@ -60,6 +61,11 @@
     showEndCard: true,
     showSafeZones: true,       // Preview only; auto-hidden in exported MP4
     watermarkText: '@jaunpurkilife',
+    // Separate Optional GeoJSON / India.json Region Overlay
+    regionEnabled: false,
+    regionScope: 'off', // 'off' | 'jaunpur_tehsil' | 'district' | 'state'
+    regionOpacity: 0.24,
+    regionFileName: '',
     // Runtime computed route data (not persisted to localStorage)
     routeCoords: [],
     totalDistanceKm: 0,
@@ -114,7 +120,7 @@
 
   function exportProjectJson(st) {
     const clean = {
-      version: 'mapstudio-car-v2',
+      version: 'mapstudio-car-v3',
       savedAt: new Date().toISOString(),
       project: {
         ...st,

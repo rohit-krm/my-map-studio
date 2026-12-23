@@ -1,12 +1,24 @@
 (function () {
   /**
-   * MapStudio Car v2 — Central Provider & Attribution Config
-   * ZERO API keys are required out of the box!
-   * Change URLs/providers here later without touching engine files.
+   * MapStudio Car v3 — Central Provider & Attribution Config
+   * ZERO API keys required out of the box!
    */
   const PROVIDERS = {
-    // OpenFreeMap vector styles (commercial use allowed with attribution, no API key)
     mapStyles: {
+      satellite_test: {
+        id: 'satellite_test',
+        label: 'Satellite (Test)',
+        type: 'raster',
+        tiles: [
+          'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'
+        ],
+        tileSize: 256,
+        // Cap native zoom at 17 so MapLibre smoothly over-zooms instead of showing Esri "Map data not yet available"!
+        maxzoom: 17,
+        isDark: false,
+        attribution: 'Imagery © Esri, Maxar, Earthstar Geographics | Labels © OpenStreetMap',
+        commercialNote: 'YouTube/टेस्ट के लिए; पेड क्लाइंट सेल से पहले लाइसेंस जांचें'
+      },
       bright: {
         id: 'bright',
         label: 'Vector Bright',
@@ -41,39 +53,15 @@
         id: 'dark',
         label: 'Night Vector',
         type: 'vector',
-        // Uses Fiord / Dark from OpenFreeMap, with programmatic darkening fallback on bright/positron
         url: 'https://tiles.openfreemap.org/styles/fiord',
         fallbackUrl: 'https://tiles.openfreemap.org/styles/positron',
         forceDarkTint: true,
         isDark: true,
         attribution: 'OpenFreeMap © OpenMapTiles Data from OpenStreetMap',
         commercialNote: 'OK (Attribution आवश्यक)'
-      },
-      satellite_test: {
-        id: 'satellite_test',
-        label: 'Satellite (Test)',
-        type: 'raster',
-        tiles: [
-          'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'
-        ],
-        tileSize: 256,
-        maxzoom: 19,
-        isDark: false,
-        attribution: 'Imagery © Esri, Maxar, Earthstar Geographics | Labels © OpenStreetMap',
-        commercialNote: 'सिर्फ़ टेस्टिंग के लिए — पेड सेल से पहले लाइसेंस जांचें'
       }
     },
 
-    // Optional licensed satellite overlay slot for future upgrade
-    // Paste your commercial tile URL + attribution here when ready:
-    licensedSatellite: {
-      enabled: false,
-      label: 'Licensed Satellite',
-      tiles: [],
-      attribution: ''
-    },
-
-    // Routing configuration
     routing: {
       proxyEndpoint: '/api/route',
       directOsrmBase: 'https://router.project-osrm.org/route/v1',
@@ -81,14 +69,12 @@
       orsAttribution: '© openrouteservice by HeiGIT | Data from OpenStreetMap'
     },
 
-    // Geocoding (no API key needed)
     geocoding: {
       resolveProxy: '/api/resolve',
       photonBase: 'https://photon.komoot.io/api/',
       nominatimBase: 'https://nominatim.openstreetmap.org/search'
     },
 
-    // Street View — Open crowdsourced KartaView (CC BY-SA 4.0, no API key needed)
     streetView: {
       provider: 'kartaview',
       proxyEndpoint: '/api/streetview',
@@ -96,14 +82,12 @@
       attribution: '© Grab and KartaView Contributors (CC BY-SA 4.0)'
     },
 
-    // Prefetch limits compliant with OpenFreeMap public instance rules
     prefetch: {
       maxParallel: 4,
-      maxTiles: 2400, // safely below 3,000 limit
-      maxBytes: 42 * 1024 * 1024 // safely below 50 MB limit
+      maxTiles: 1800,
+      maxBytes: 38 * 1024 * 1024
     },
 
-    // Default initial map focus (Jaunpur, UP — user can change anywhere worldwide)
     defaultCenter: {
       lat: 25.74944,
       lng: 82.68494
