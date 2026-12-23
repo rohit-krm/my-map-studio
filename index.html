@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MapStudio Car v2 — No-API-Key Route & Street View Studio</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800&family=Noto+Sans+Devanagari:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet" />
+  <link rel="stylesheet" href="./css/style.css" />
+</head>
+<body>
+  <!-- STEP 1: SIMPLE ZERO-API-KEY SETUP -->
+  <main id="setup-screen" class="setup-wrapper">
+    <div class="setup-card">
+      <header class="setup-header">
+        <div>
+          <span class="badge-pill">Zero API Key • OpenFreeMap + KartaView • 30/60FPS MP4</span>
+          <h1>MapStudio Car v2</h1>
+          <p>Start और Destination पिन लॉक करें, शार्प Vector मैप पर Street View / My Clip चुनें, और तेज़ HD MP4 एक्सपोर्ट करें</p>
+        </div>
+        <div class="header-actions">
+          <button type="button" id="btn-save-project" class="btn-ghost-sm" title="प्रोजेक्ट JSON सेव करें">💾 Save</button>
+          <label class="btn-ghost-sm" style="cursor:pointer;" title="पुराना प्रोजेक्ट खोलें">
+            📂 Load
+            <input type="file" id="input-load-project" accept=".json,application/json" class="hidden" />
+          </label>
+          <button type="button" id="btn-reset-all" class="btn-ghost-sm">Reset</button>
+        </div>
+      </header>
+
+      <div class="notice-bar">
+        ✅ <strong>कोई API Key ज़रूरी नहीं:</strong> मैप (<b>OpenFreeMap</b>), सड़क रूट (<b>OSRM</b>), और ओपन रोड फोटो (<b>KartaView CC BY-SA 4.0</b>) सीधे चलते हैं।
+        <b>Satellite (Test)</b> विकल्प केवल टेस्टिंग के लिए है — पेड क्लाइंट सेल से पहले लाइसेंस जांचें।
+      </div>
+
+      <!-- Start & Destination -->
+      <section class="form-grid">
+        <div class="field-box">
+          <div class="field-label-row">
+            <label for="start-query">1. Starting Location</label>
+            <button type="button" id="btn-pick-start" class="btn-pick-pin">📍 Pick on Map</button>
+          </div>
+          <input type="text" id="start-query" placeholder="lat,lng या शहर/कस्बे का नाम..." autocomplete="off" />
+          <input type="text" id="start-label" class="label-input" placeholder="वीडियो में नाम — जैसे: जौनपुर शाही पुल" />
+          <small id="start-coords-status" class="coords-hint">लोकेशन सेट नहीं है</small>
+        </div>
+
+        <div class="field-box">
+          <div class="field-label-row">
+            <label for="end-query">2. Destination Location</label>
+            <div style="display:flex; gap:5px; align-items:center;">
+              <label class="btn-pick-pin" style="cursor:pointer; margin:0;">
+                🖼️ Pin Photo
+                <input type="file" id="end-pin-photo-input" accept="image/*" class="hidden" />
+              </label>
+              <button type="button" id="btn-clear-pin-photo" class="btn-ghost-sm hidden" style="padding:3px 6px;">✕</button>
+              <button type="button" id="btn-pick-end" class="btn-pick-pin">📍 Pick</button>
+            </div>
+          </div>
+          <input type="text" id="end-query" placeholder="lat,lng या शहर/कस्बे का नाम..." autocomplete="off" />
+          <input type="text" id="end-label" class="label-input" placeholder="वीडियो में नाम — जैसे: गुजर ताल, जौनपुर" />
+          <div style="display:flex; justify-content:space-between; gap:6px;">
+            <small id="end-coords-status" class="coords-hint">लोकेशन सेट नहीं है</small>
+            <small id="end-photo-status" class="coords-hint" style="color:#4ade80;"></small>
+          </div>
+        </div>
+      </section>
+
+      <!-- Route Mode, Map Theme & Labels -->
+      <section class="controls-grid three">
+        <div class="control-group">
+          <label>Path Type</label>
+          <div class="segmented-group" id="route-type-selector">
+            <button type="button" data-routetype="road" class="seg-btn active">🛣️ Road Route</button>
+            <button type="button" data-routetype="arc" class="seg-btn">✈️ Direct Arc</button>
+          </div>
+        </div>
+
+        <div class="control-group">
+          <label>Label Language (Sharp Vector)</label>
+          <div class="segmented-group" id="label-lang-selector">
+            <button type="button" data-lang="hi" class="seg-btn active">हिंदी</button>
+            <button type="button" data-lang="en" class="seg-btn">English</button>
+            <button type="button" data-lang="local" class="seg-btn">Auto</button>
+          </div>
+        </div>
+
+        <div class="control-group">
+          <label>Video Format</label>
+          <div class="segmented-group" id="ratio-selector">
+            <button type="button" data-ratio="9:16" class="seg-btn active">9:16</button>
+            <button type="button" data-ratio="16:9" class="seg-btn">16:9</button>
+            <button type="button" data-ratio="1:1" class="seg-btn">1:1</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="control-group">
+        <label>Map Theme (Vector = Zero Blur on Tilt)</label>
+        <div class="segmented-group" id="map-theme-selector">
+          <button type="button" data-theme="bright" class="seg-btn active">Bright</button>
+          <button type="button" data-theme="liberty" class="seg-btn">3D Buildings</button>
+          <button type="button" data-theme="positron" class="seg-btn">Minimal</button>
+          <button type="button" data-theme="dark" class="seg-btn">Night Neon</button>
+          <button type="button" data-theme="satellite_test" class="seg-btn">Satellite (Test)</button>
+        </div>
+      </section>
+
+      <!-- Car Models, Camera & Export FPS -->
+      <section class="controls-grid three">
+        <div class="control-group">
+          <label>Car Model</label>
+          <div class="segmented-group" id="car-model-selector">
+            <button type="button" data-car="suv" class="seg-btn active">White SUV</button>
+            <button type="button" data-car="vintage" class="seg-btn">Red Vintage</button>
+            <button type="button" data-car="sedan" class="seg-btn">Black Sedan</button>
+            <button type="button" data-car="baraat" class="seg-btn">Baraat Car</button>
+          </div>
+        </div>
+
+        <div class="control-group">
+          <label>Camera Follow</label>
+          <div class="segmented-group" id="camera-mode-selector">
+            <button type="button" data-cam="follow" class="seg-btn active">🚁 Drone Follow</button>
+            <button type="button" data-cam="north" class="seg-btn">🧭 North-Up</button>
+          </div>
+        </div>
+
+        <div class="control-group">
+          <label>Export FPS</label>
+          <div class="segmented-group" id="export-fps-selector">
+            <button type="button" data-fps="30" class="seg-btn active">30fps (Fast Draft)</button>
+            <button type="button" data-fps="60" class="seg-btn">60fps (Final)</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Place Style & Stop Behavior -->
+      <section class="controls-grid">
+        <div class="control-group">
+          <label>Stop Place Style (भीड़ रोकने के लिए)</label>
+          <div class="segmented-group" id="place-style-selector">
+            <button type="button" data-pstyle="while_passing" class="seg-btn active">While passing</button>
+            <button type="button" data-pstyle="when_passed" class="seg-btn">When passed</button>
+            <button type="button" data-pstyle="always" class="seg-btn">Always</button>
+          </div>
+        </div>
+
+        <div class="control-group">
+          <label>At Each Stop</label>
+          <div class="segmented-group" id="stop-behavior-selector">
+            <button type="button" data-behavior="slow" class="seg-btn active">🐢 Slow Crawl</button>
+            <button type="button" data-behavior="halt" class="seg-btn">🛑 Brief Halt</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Sliders -->
+      <section class="controls-grid four">
+        <div class="control-group">
+          <label>Duration: <strong id="setup-duration-val">28s</strong></label>
+          <input type="range" id="setup-duration" min="10" max="90" step="1" value="28" />
+        </div>
+        <div class="control-group">
+          <label>Base Zoom: <strong id="setup-zoom-val">14.5x</strong></label>
+          <input type="range" id="setup-zoom" min="9" max="17.5" step="0.5" value="14.5" />
+        </div>
+        <div class="control-group">
+          <label>3D Tilt: <strong id="setup-tilt-val">45°</strong></label>
+          <input type="range" id="setup-tilt" min="0" max="60" step="5" value="45" />
+        </div>
+        <div class="control-group">
+          <label>Car Size: <strong id="setup-model-size-val">1.15x</strong></label>
+          <input type="range" id="setup-model-size" min="0.6" max="2.0" step="0.05" value="1.15" />
+        </div>
+      </section>
+
+      <!-- Optional Headline, Clock, Baraat Convoy & Safe Zones -->
+      <section class="panel-card">
+        <div class="panel-card-title">Video Look & Overlays</div>
+        <div class="toggles-row">
+          <label class="checkbox-pill"><input type="checkbox" id="toggle-earth-in" /><span>🌍 Start Earth Zoom-In (डिफ़ॉल्ट बंद)</span></label>
+          <label class="checkbox-pill"><input type="checkbox" id="toggle-earth-out" /><span>🛰️ End Zoom-Out</span></label>
+          <label class="checkbox-pill"><input type="checkbox" id="toggle-headline" /><span>📌 Top Headline Card</span></label>
+          <label class="checkbox-pill"><input type="checkbox" id="toggle-clock" checked /><span>🕒 Live Clock</span></label>
+          <label class="checkbox-pill"><input type="checkbox" id="toggle-end-card" checked /><span>🏁 End Summary Card</span></label>
+          <label class="checkbox-pill"><input type="checkbox" id="toggle-safe-zones" checked /><span>📐 Safe-Zone Guide (Preview)</span></label>
+        </div>
+
+        <div id="headline-fields" class="form-grid hidden">
+          <input type="text" id="headline-title" class="label-input" placeholder="हेडलाइन शीर्षक — जैसे: जौनपुर का सफ़र" />
+          <input type="text" id="headline-sub" class="label-input" placeholder="सबटाइटल — जैसे: शाही पुल से गुजर ताल तक" />
+        </div>
+
+        <div class="controls-grid four">
+          <div class="control-group">
+            <label>Baraat Convoy: <strong id="setup-convoy-val">1 कार</strong></label>
+            <input type="range" id="setup-convoy" min="1" max="5" step="1" value="1" />
+          </div>
+          <div class="control-group">
+            <label>Trip Start Time</label>
+            <input type="time" id="start-time-input" value="09:00" />
+          </div>
+          <div class="control-group">
+            <label>Creator Watermark</label>
+            <input type="text" id="setup-wm-text" placeholder="@yourchannel" />
+          </div>
+          <div class="control-group">
+            <label>Colors (Route / StreetView)</label>
+            <div style="display:flex; gap:8px;">
+              <label class="color-pill"><input type="color" id="setup-path-color" value="#22c55e" /><span>Route</span></label>
+              <label class="color-pill"><input type="color" id="setup-street-color" value="#f97316" /><span>SV</span></label>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <button type="button" id="btn-launch-editor" class="btn-primary-lg">
+        Step 2: Route & Street View चुनें →
+      </button>
+    </div>
+  </main>
+
+  <!-- STEP 2: ROUTE + STREET VIEW SEGMENTS + STOPS -->
+  <section id="route-preview-screen" class="preview-wrapper hidden">
+    <header class="preview-topbar">
+      <button type="button" id="btn-preview-back" class="btn-glass">← Setup</button>
+      <div class="preview-heading-box">
+        <span class="badge-pill">Step 2 • Route, Stops & Street View Range</span>
+        <h2 id="preview-route-title">Start → Destination</h2>
+      </div>
+      <button type="button" id="btn-confirm-route-go" class="btn-export">▶ Preview Studio →</button>
+    </header>
+
+    <div class="preview-toolbar">
+      <div class="toolbar-group">
+        <div class="segmented-group" id="preview-click-mode">
+          <button type="button" data-clickmode="route" class="seg-btn active">🛣️ Route Edit</button>
+          <button type="button" data-clickmode="stop" class="seg-btn">📍 Add Stop</button>
+        </div>
+        <div class="segmented-group" id="route-submode-kids">
+          <button type="button" data-submode="move" class="seg-btn active">✋ Move Map</button>
+          <button type="button" data-submode="tap" class="seg-btn">🛣️ Tap Road</button>
+          <button type="button" data-submode="draw" class="seg-btn">✏️ Draw Bypass</button>
+        </div>
+        <div class="segmented-group" id="preview-layer-selector">
+          <button type="button" data-layer="vector" class="seg-btn active">Vector</button>
+          <button type="button" data-layer="satellite_test" class="seg-btn">Satellite (Test)</button>
+        </div>
+      </div>
+
+      <div id="alt-routes-bar" class="alt-routes-bar"></div>
+
+      <div class="toolbar-actions">
+        <button type="button" id="btn-undo-via" class="btn-ghost-sm">↶ Undo</button>
+        <button type="button" id="btn-clear-via" class="btn-ghost-sm">✕ Reset</button>
+        <span id="preview-dist-pill" class="distance-badge">दूरी: -- km</span>
+      </div>
+    </div>
+
+    <div class="preview-workspace">
+      <div class="preview-map-wrap">
+        <div id="preview-map-container"></div>
+        <div id="preview-helper-banner" class="preview-helper-banner"></div>
+        <div class="legend-bar">
+          <span class="dot-g">● Map Only</span>
+          <span class="dot-o">● Street View Available (KartaView)</span>
+          <span class="dot-p">● My Clip (Photo/Video)</span>
+          <span class="dot-b">● 3D Orbit</span>
+        </div>
+
+        <div id="quick-stop-popover" class="quick-stop-popover hidden">
+          <div style="font-size:13px; font-weight:800;">📍 स्टॉप का नाम लिखें</div>
+          <small id="popover-auto-km" class="coords-hint"></small>
+          <input type="text" id="popover-stop-name" class="label-input" placeholder="हिंदी या English नाम..." />
+          <div class="popover-btns">
+            <button type="button" id="btn-popover-cancel" class="btn-ghost-sm">Cancel</button>
+            <button type="button" id="btn-popover-save" class="btn-primary-sm">✓ Save Stop</button>
+          </div>
+        </div>
+      </div>
+
+      <aside class="preview-sidebar">
+        <div class="sidebar-section">
+          <div class="sidebar-head-row">
+            <h3>Street View & रेंज सेटअप</h3>
+            <div style="display:flex; gap:5px;">
+              <button type="button" id="btn-scan-streetview" class="btn-amber-sm">🔍 Scan Street View</button>
+              <button type="button" id="btn-add-custom-range" class="btn-ghost-sm">+ कस्टम रेंज</button>
+            </div>
+          </div>
+          <small id="sv-scan-status" class="coords-hint">Street View जांचने के लिए बटन दबाएं</small>
+          <div id="preview-segments-list" class="preview-segments-list"></div>
+        </div>
+
+        <div class="sidebar-section">
+          <div class="sidebar-head-row">
+            <h3>स्टॉप्स (<span id="preview-stops-count">0</span>)</h3>
+          </div>
+          <div id="preview-stops-list" class="preview-stops-list"></div>
+        </div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- STEP 3: STUDIO & FAST EXPORT -->
+  <section id="studio-screen" class="studio-wrapper hidden">
+    <header class="studio-topbar">
+      <button type="button" id="btn-back-setup" class="btn-glass">← Edit Route</button>
+      <div class="studio-title-chip" id="studio-route-heading">Start → Destination</div>
+      <button type="button" id="btn-export-video" class="btn-export">⬇ Export 30fps MP4</button>
+    </header>
+
+    <div class="canvas-stage-area">
+      <div id="video-frame-container" class="video-frame ratio-9-16">
+        <div id="map-container"></div>
+        <canvas id="overlay-canvas"></canvas>
+        <div id="recording-pill" class="recording-pill hidden">
+          <span class="rec-dot"></span>
+          <span id="rec-label">Encoding...</span>
+          <span id="rec-percent">0%</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="studio-dock">
+      <div class="scrubber-row">
+        <button type="button" id="btn-play-pause" class="btn-icon">❚❚</button>
+        <input type="range" id="timeline-scrubber" min="0" max="1000" value="0" />
+        <button type="button" id="btn-replay" class="btn-icon" title="Replay">↻</button>
+      </div>
+      <div class="live-adjust-row">
+        <select id="live-theme-sel" title="Map Theme">
+          <option value="bright">Bright</option>
+          <option value="liberty">3D Buildings</option>
+          <option value="positron">Minimal</option>
+          <option value="dark">Night Neon</option>
+          <option value="satellite_test">Satellite (Test)</option>
+        </select>
+        <select id="live-lang-sel" title="Label Language">
+          <option value="hi">हिंदी</option>
+          <option value="en">English</option>
+          <option value="local">Auto</option>
+        </select>
+        <select id="live-car-sel" title="Car Model">
+          <option value="suv">White SUV</option>
+          <option value="vintage">Red Vintage</option>
+          <option value="sedan">Black Sedan</option>
+          <option value="baraat">Baraat Car</option>
+        </select>
+        <select id="live-cam-sel" title="Camera Mode">
+          <option value="follow">Drone Follow</option>
+          <option value="north">North-Up</option>
+        </select>
+        <select id="live-place-style" title="Stop Label Mode">
+          <option value="while_passing">While passing</option>
+          <option value="when_passed">When passed</option>
+          <option value="always">Always</option>
+        </select>
+        <select id="live-fps-sel" title="Export FPS">
+          <option value="30">30 FPS (Fast)</option>
+          <option value="60">60 FPS (Final)</option>
+        </select>
+        <select id="live-bitrate-sel" title="Bitrate">
+          <option value="8">8 Mbps</option>
+          <option value="10">10 Mbps</option>
+          <option value="12">12 Mbps</option>
+        </select>
+        <label class="mini-slider"><span>Dur</span><input type="range" id="live-duration" min="10" max="90" step="1" value="28" /><strong id="live-duration-val">28s</strong></label>
+        <label class="mini-slider"><span>Zoom</span><input type="range" id="live-zoom" min="9" max="17.5" step="0.5" value="14.5" /><strong id="live-zoom-val">14.5</strong></label>
+        <label class="mini-slider"><span>Tilt</span><input type="range" id="live-tilt" min="0" max="60" step="5" value="45" /><strong id="live-tilt-val">45°</strong></label>
+        <label class="mini-slider"><span>Cars</span><input type="range" id="live-convoy" min="1" max="5" step="1" value="1" /><strong id="live-convoy-val">1</strong></label>
+        <label class="mini-slider"><span>Size</span><input type="range" id="live-model-size" min="0.6" max="2.0" step="0.05" value="1.15" /><strong id="live-model-size-val">1.15x</strong></label>
+        <label class="checkbox-pill" style="padding:3px 8px; font-size:11px;"><input type="checkbox" id="live-safe-toggle" checked /><span>Safe Zone</span></label>
+      </div>
+    </div>
+  </section>
+
+  <!-- MAP PIN PICKER MODAL -->
+  <div id="map-picker-modal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="picker-header">
+        <div>
+          <h3 id="picker-modal-title">📍 Pick Location</h3>
+          <p class="coords-hint" id="picker-place-name">मैप पर क्लिक करें या पिन खींचें</p>
+        </div>
+        <div class="picker-top-controls">
+          <div class="segmented-group" id="picker-layer-selector">
+            <button type="button" data-layer="vector" class="seg-btn active">Vector</button>
+            <button type="button" data-layer="satellite_test" class="seg-btn">Satellite (Test)</button>
+          </div>
+          <span id="picker-coords-readout" class="picker-coords-pill">25.74944, 82.68494</span>
+        </div>
+      </div>
+
+      <div class="picker-search-bar">
+        <input type="text" id="picker-search-input" placeholder="कस्बा/शहर, Plus Code, या lat,lng लिखें..." />
+        <button type="button" id="btn-picker-search" class="btn-secondary">🔍 Find</button>
+      </div>
+
+      <div id="picker-map-canvas" class="picker-map-box"></div>
+
+      <div class="modal-actions">
+        <button type="button" id="btn-cancel-picker" class="btn-ghost-sm">Cancel</button>
+        <button type="button" id="btn-confirm-picker" class="btn-primary-sm">✓ Confirm Pin</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast-box" class="toast hidden"></div>
+
+  <!-- Libraries (zero API keys needed) -->
+  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+  <script src="https://unpkg.com/@turf/turf@7.1.0/turf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mp4-muxer@5.1.3/build/mp4-muxer.min.js"></script>
+
+  <!-- App Modules -->
+  <script src="./config/providers.js"></script>
+  <script src="./js/core/geo-utils.js"></script>
+  <script src="./js/core/state.js"></script>
+  <script src="./js/core/route-kinematics.js"></script>
+  <script src="./js/street/street-check.js"></script>
+  <script src="./js/street/media-player.js"></script>
+  <script src="./js/vehicle/car-models.js"></script>
+  <script src="./js/hud/hud-renderer.js"></script>
+  <script src="./js/setup/location-picker.js"></script>
+  <script src="./js/setup/route-editor.js"></script>
+  <script src="./js/map/map-engine.js"></script>
+  <script src="./js/export/tile-prefetcher.js"></script>
+  <script src="./js/export/exporter.js"></script>
+  <script src="./js/app.js"></script>
+</body>
+</html>
